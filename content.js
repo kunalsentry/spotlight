@@ -76,6 +76,7 @@
   const ZOOM_MARGIN = 12;   // px kept clear between a zoomed spotlight and the window edge
   const TOOLBAR_GAP = 16;   // px between the spotlight and its toolbar
   const MAX_ZOOM = 6;
+  const ZOOM_MIN_SCALE = 1.05; // a zoom any smaller than this isn't worth doing
   const MASK_RESCALE = 0.02; // while zooming, rebuild the hole after this much size change
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const INK_WIDTH = 4;         // px
@@ -107,6 +108,11 @@
   // temporary as sizeOverride, and cleared with it.
   let shapeOverride = null;      // 'circle' | 'rounded' or null
   let drawn = null;              // size currently on screen, eases toward shapeSize()
+  // A cue moving an already active spotlight (see glideTo): the hole's
+  // on-screen rect goes straight from where it was to where it ends up, in
+  // step with the zoom view (same start, duration and easing), so the switch
+  // is one motion. Screen rects { x, y (centre), w, h }; null when not gliding.
+  let glide = null;              // { from, to, start }
   let drag = null;               // { pointerId, offX, offY } while dragging
   // The zoom is one view transform: a page point v (in normal, unzoomed
   // viewport coordinates) is shown at  screen = o + s·v.  `view` moves from
@@ -389,8 +395,10 @@
     // layer by the small remainder. Never scale the layer (far larger than the
     // screen) up a lot: Chrome then rasters it at that higher resolution, can
     // run short of tile memory and drop parts of the mask, so the hole flickers.
+    // A glide changes the hole's aspect too, so it checks the height as well.
     const last = pendingMask ?? painted; // the newest mask asked for
-    if (!zoom.animating || !last || Math.abs(w / last.w - 1) > MASK_RESCALE) paintMask(w, h);
+    const animating = zoom.animating || !!glide;
+    if (!animating || !last || Math.abs(w / last.w - 1) > MASK_RESCALE || Math.abs(h / last.h - 1) > MASK_RESCALE) paintMask(w, h);
     paintRing(w, h);
   }
 
@@ -616,6 +624,7 @@
       startLoop();
     } else {
       endDrag();
+      glide = null;
       if (zoom.el) setZoom(false);
       fadeInWaiting = false;
       rootEl?.classList.remove('on', 'pinned');
@@ -632,22 +641,26 @@
     applyShape(instant);
   }
 
-  // Turn the spotlight on already placed over `rect` (screen coordinates), or
+  // Turn the spotlight on already placed over `rect` (page coordinates), or
   // move an active one there, as a cue does. Afterwards it's an ordinary
   // placed spotlight: drag, resize, ⌖, zoom and ✕ all work as usual.
-  function placeSpotlight(rect, { shape: s = 'rounded', zoom: zoomIn = false } = {}) {
+  // An active spotlight glides there (see glideTo) unless `instant`.
+  function placeSpotlight(rect, { shape: s = 'rounded', zoom: zoomIn = false, instant = false } = {}) {
     ensureOverlay();
     endDrag();
-    // Measured through the current zoom (if any), so it frames the same
-    // content once the page has zoomed back out.
-    const k = zoom.el ? zoom.view.s : 1;
-    const c = toPage(rect.x + rect.w / 2, rect.y + rect.h / 2);
+    const c = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    const size = { w: Math.round(rect.w), h: Math.round(rect.h) };
+    if (spot.active && !instant) {
+      glideTo(c, size, s, zoomIn);
+      return;
+    }
+    glide = null;
     if (zoom.el) setZoom(false);
     const wasActive = spot.active;
     spot.active = true;
     spot.pinned = true;
     shapeOverride = s;
-    sizeOverride = { w: Math.round(rect.w / k), h: Math.round(rect.h / k) };
+    sizeOverride = size;
     spot.pinX = spot.x = c.x;
     spot.pinY = spot.y = c.y;
     rootEl.classList.add('pinned');
@@ -662,8 +675,88 @@
     reportState();
   }
 
+  const PLACE_TOLERANCE = 2; // px (page): closer than this counts as the same place or size
+
+  // Move the active spotlight to centre `c` and `size` (page coordinates) as
+  // one motion: the zoom view goes straight from wherever it is to the new
+  // goal (zoomed on the new area, or back to normal), and the hole travels
+  // and resizes on screen alongside it. No zooming out first, no fading off
+  // and on. If the spotlight is already placed there, with that shape and
+  // zoom, nothing changes at all.
+  function glideTo(c, size, s, zoomIn) {
+    const before = { shape: shapeOverride, size: sizeOverride };
+    const was = { shape: shape(), ...shapeSize(), x: spot.pinX, y: spot.pinY, zoomed: zoom.mode === 'in' };
+    shapeOverride = s;
+    sizeOverride = size;
+    const to = shapeSize(); // as clamped to the window
+    const plan = zoomIn ? zoomPlan(to) : null;
+    const zoomed = !!plan && plan.scale >= ZOOM_MIN_SCALE;
+    const near = (a, b) => Math.abs(a - b) <= PLACE_TOLERANCE;
+    if (spot.pinned && was.shape === s && was.zoomed === zoomed
+      && near(was.x, c.x) && near(was.y, c.y) && near(was.w, to.w) && near(was.h, to.h)) {
+      shapeOverride = before.shape; // keep the exact size on screen
+      sizeOverride = before.size;
+      return;
+    }
+
+    const from = visual(); // where the hole is on screen now, mid-animation or not
+    spot.pinned = true;
+    spot.pinX = c.x;
+    spot.pinY = c.y;
+    rootEl.classList.add('pinned');
+    clearTimeout(hudTimer);
+    hudEl.classList.remove('show');
+    if (zoomed) {
+      beginZoom();
+      zoomTo({ ox: plan.to.x - plan.scale * c.x, oy: plan.to.y - plan.scale * c.y, s: plan.scale });
+      zoom.mode = 'in';
+      rootEl.classList.add('zoomed');
+      if (!was.zoomed) showHud(`Zoomed to ${Math.round(plan.scale * 100)}%`, 1400);
+    } else if (zoom.el) {
+      zoomTo({ ...IDENTITY });
+      zoom.mode = 'out';
+    }
+    const v = zoomed ? zoom.goal : IDENTITY;
+    glide = {
+      from,
+      to: { x: v.ox + v.s * c.x, y: v.oy + v.s * c.y, w: v.s * to.w, h: v.s * to.h },
+      start: zoom.el ? zoom.start : performance.now(),
+    };
+    const { x, y } = spot;
+    drawShape(drawn.w, drawn.h); // pick up a shape change right away…
+    spot.x = x; // …without the snap to the new pin
+    spot.y = y;
+    syncZoomButton(); // also measures and shows the toolbar
+    startLoop();
+    reportState();
+  }
+
+  // One frame of a glide. Returns true while still gliding.
+  function stepGlide() {
+    const ms = settings.zoomDuration;
+    const t = ms > 0 ? clamp((performance.now() - glide.start) / ms, 0, 1) : 1;
+    if (t >= 1) {
+      glide = null;
+      const { w, h } = shapeSize();
+      drawShape(w, h);
+      spot.x = spot.pinX;
+      spot.y = spot.pinY;
+      return false;
+    }
+    const e = EASINGS[settings.zoomEasing](t);
+    const { from: a, to: b } = glide;
+    const mix = (p, q) => p + (q - p) * e;
+    // The screen rect for this frame, through this frame's zoom view.
+    const { ox, oy, s: k } = zoom.el ? zoom.view : IDENTITY;
+    drawShape(mix(a.w, b.w) / k, mix(a.h, b.h) / k);
+    spot.x = (mix(a.x, b.x) - ox) / k; // after drawShape, which snaps to the pin
+    spot.y = (mix(a.y, b.y) - oy) / k;
+    return true;
+  }
+
   function setPinned(pinned) {
     if (!spot.active || pinned === spot.pinned) return;
+    glide = null;
     setZoom(false); // any spotlight interaction zooms out first
     spot.pinned = pinned;
     rootEl.classList.toggle('pinned', pinned);
@@ -709,8 +802,8 @@
   // Position: centred when the toolbar fits above or below; otherwise shifted
   // down just enough to make room for the toolbar above (render() tucks the
   // toolbar inside the top edge if even that isn't possible).
-  function zoomPlan() {
-    const { w, h } = drawn ?? shapeSize();
+  // `size`: the spotlight's (page) size to plan for; by default, its size now.
+  function zoomPlan({ w, h } = drawn ?? shapeSize()) {
     const preferred = Math.min((innerWidth * ZOOM_FILL) / w, (innerHeight * ZOOM_FILL) / h);
     const fit = Math.min((innerWidth - 2 * ZOOM_MARGIN) / w, (innerHeight - 2 * ZOOM_MARGIN) / h);
     const scale = clamp(Math.max(preferred, Math.min(fit, ZOOM_MIN_GAIN)), 1, Math.min(fit, MAX_ZOOM));
@@ -763,10 +856,11 @@
   // `quiet`: an automatic zoom skips the "make it smaller" notice. Returns
   // whether a zoom-in started.
   function setZoom(on, { quiet = false } = {}) {
+    glide = null; // a cue's glide hands over to the ordinary easing
     if (on) {
       if (!spot.pinned || zoom.mode === 'in') return false;
       const plan = zoomPlan();
-      if (plan.scale < 1.05) {
+      if (plan.scale < ZOOM_MIN_SCALE) {
         if (!quiet) showHud('Make the spotlight smaller to zoom in', 1600);
         return false;
       }
@@ -860,6 +954,7 @@
   // the spotlight; the white square resizes it.
   function onDragStart(e) {
     if (!spot.pinned || e.button !== 0) return;
+    glide = null;
     // Zoomed: return to normal size around the grabbed point, so the handle or
     // edge stays under the pointer and the spotlight keeps its size.
     if (zoom.el) anchorZoomOut(e.clientX, e.clientY);
@@ -959,6 +1054,13 @@
         render();
         startLoop();
       }
+      return;
+    }
+
+    if (glide) {
+      if (stepGlide()) moving = true;
+      render();
+      if (moving) startLoop();
       return;
     }
 
@@ -1198,6 +1300,7 @@
 
   function onResize() {
     sizeInk();
+    glide = null; // its end point was for the old window size
     clampPin();
     if (zoom.mode === 'in') {
       const plan = zoomPlan();

@@ -256,9 +256,10 @@
     }
   }
 
-  // The spotlight rect (screen coordinates) for a cue, from its anchor's box now.
-  function cueRect(spec, anchorRect) {
-    const c = anchorRect ? { l: anchorRect.left, t: anchorRect.top, r: anchorRect.right, b: anchorRect.bottom } : viewportRect();
+  // The spotlight rect (page coordinates) for a cue, from its anchor's box
+  // now (a getBoundingClientRect(), measured through the zoom if any).
+  function cueRect(spec, anchorBox) {
+    const c = anchorBox ? pageRect(anchorBox) : viewportRect();
     const [x0, x1] = applyAxis(spec.x, c.l, c.r);
     let [y0, y1] = applyAxis(spec.y, c.t, c.b);
     if (spec.shape === 'circle') { // a circle keeps its width as its height
@@ -316,10 +317,13 @@
   }
 
   // Wait for the anchor to exist and stop moving (a drawer sliding in, a
-  // zoom-out finishing), scroll it into view if needed, then place.
-  function runCue(cue) {
+  // zoom finishing), scroll it into view if needed, then place. A spotlight
+  // that's already on stays on, zoomed or not, and glides to the new area
+  // (or stays put if it's already there; see glideTo in content.js).
+  // `ending`: the click that started this also ended the cue showing now, so
+  // if this one can't be shown, that spotlight still turns off.
+  function runCue(cue, { ending = false } = {}) {
     stopRun();
-    api.setZoom(false); // any spotlight interaction zooms out first
     const spec = cue.spotlight;
     const r = { cue, last: null, stable: 0, scrolled: false, deadline: performance.now() + (spec.timeoutMs || DEFAULT_TIMEOUT) };
     run = r;
@@ -334,6 +338,13 @@
       if (r.stable < STABLE_POLLS) return retry();
       const rect = cueRect(spec, box);
       if (anchor && spec.scroll !== false && !r.scrolled && (rect.y < 0 || rect.y + rect.h > innerHeight || rect.x < 0 || rect.x + rect.w > innerWidth)) {
+        // Scroll only at the normal view: zoom out first, then measure again.
+        const v = api.view();
+        if (v.s !== 1 || v.ox || v.oy) {
+          api.setZoom(false);
+          r.stable = 0;
+          return retry();
+        }
         r.scrolled = true;
         r.stable = 0;
         r.deadline += 1500;
@@ -353,6 +364,7 @@
       if (performance.now() > r.deadline) {
         run = null;
         clearPending();
+        if (ending) api.setSpotlight(false);
         api.showHud(failure || 'Cue: couldn’t find its target', 2200);
         return;
       }
@@ -475,15 +487,18 @@
       if (picking()) pickElement(e, target, p);
       return;
     }
-    // End the showing cue first; this click may also trigger another one.
-    if (shown && ((e && target && endsCue(e)) || p?.ends)) api.setSpotlight(false);
+    const ends = !!shown && ((e && target && endsCue(e)) || !!p?.ends);
     // A click the spotlight kept from the page (blockOutside) triggers nothing.
-    if (!armed || api.isBlocked(e)) return;
-    const cue = (target && cueForClick(target)) || p?.cue;
-    if (!cue) return;
+    const cue = armed && !api.isBlocked(e) ? (target && cueForClick(target)) || p?.cue : null;
+    if (!cue) {
+      if (ends) api.setSpotlight(false);
+      return;
+    }
+    // This click triggers a cue (and may end the one showing): the new cue
+    // takes the spotlight over rather than it turning off and on again.
     // If this click loads another page, the new page finishes the cue.
     try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: cue.id, t: Date.now() })); } catch { /* storage blocked */ }
-    runCue(cue);
+    runCue(cue, { ending: ends });
   }
 
   // ------------------------------------------------------------- recording
@@ -705,7 +720,7 @@
     beginSpotlightStep();
     const anchor = cue.spotlight.anchor ? resolve(cue.spotlight.anchor) : null;
     const box = anchor?.getBoundingClientRect();
-    if (!cue.spotlight.anchor || box?.width) api.place(cueRect(cue.spotlight, box), { shape: cue.spotlight.shape || 'rounded' });
+    if (!cue.spotlight.anchor || box?.width) api.place(cueRect(cue.spotlight, box), { shape: cue.spotlight.shape || 'rounded', instant: true });
   }
 
   function beginSpotlightStep() {
