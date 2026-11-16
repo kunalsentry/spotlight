@@ -201,17 +201,8 @@
 
   // ------------------------------------------------------------- page match
 
-  function compilePattern(page) {
-    try {
-      // A trailing slash is optional, so "/issues/:id/" also matches "/issues/123".
-      const pathname = (page.pathname || '/').replace(/\/+$/, '') + '{/}?';
-      return new URLPattern({ hostname: page.hostname || '*', pathname });
-    } catch {
-      return null;
-    }
-  }
-
-  const pageMatches = (cue) => !!compilePattern(cue.page)?.test(location.href);
+  // Wildcard rules are in CueModel.pagePattern.
+  const pageMatches = (cue) => CueModel.pageMatches(cue.page, location.href);
 
   // Suggest a pattern from the current URL: segments that look like ids or
   // slugs (numbers, hashes, uuids, and whatever follows organizations/,

@@ -30,5 +30,44 @@ var CueModel = (() => {
     return cue;
   }
 
-  return { DEFAULT_END, normalize };
+  // The page a cue runs on: { hostname, pathname }, compiled to a URLPattern
+  // (so :name, * and the rest of its syntax work), plus a few wildcard rules
+  // people expect from globs:
+  //   host  ''                any site
+  //         *.example.com     example.com and any subdomain of it
+  //         sentry.*, acme-*  * matches anything, dots included
+  //         localhost:3000    that port only (default: any port)
+  //         https://…         a pasted scheme or trailing / is ignored
+  //   path  '' or *           any page
+  //         /issues/*         /issues itself and everything under it
+  //         /a/**/b           ** is the same as *
+  //         issues/:id        a missing leading / is added
+  // A trailing slash is always optional. The query string and #hash are
+  // ignored. Returns null if the pattern isn't valid.
+  function pagePattern(page) {
+    let host = String(page?.hostname ?? '').trim()
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/.*$/, '');
+    let port = '*';
+    const withPort = host.match(/^(.*):(\d+|\*)$/);
+    if (withPort) [, host, port] = withPort;
+    if (!host) host = '*';
+    else if (host.startsWith('*.')) host = `{*.}?${host.slice(2)}`;
+
+    let path = String(page?.pathname ?? '').trim().replace(/\*{2,}/g, '*');
+    if (!path || path === '*' || path === '/*') path = '*';
+    else {
+      if (!/^[/*]/.test(path)) path = `/${path}`;
+      path = path.replace(/\/+$/, '');
+      path = path.endsWith('/*') ? `${path.slice(0, -2)}{/*}?` : `${path}{/}?`;
+    }
+    try {
+      return new URLPattern({ hostname: host, port, pathname: path });
+    } catch {
+      return null;
+    }
+  }
+
+  const pageMatches = (page, url) => !!pagePattern(page)?.test(url);
+
+  return { DEFAULT_END, normalize, pagePattern, pageMatches };
 })();

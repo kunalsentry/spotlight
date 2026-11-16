@@ -49,14 +49,7 @@ const CueEditor = (() => {
   };
   const FALLBACK_LENGTH = 600; // assumed anchor size when it can't be measured
 
-  function validPattern(page) {
-    try {
-      new URLPattern({ hostname: page.hostname || '*', pathname: (page.pathname || '/').replace(/\/+$/, '') + '{/}?' });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  const validPattern = (page) => !!CueModel.pagePattern(page);
 
   const isFit = (sp) => sp.x.pin === 'stretch' && sp.y.pin === 'stretch';
   const anchorWord = (sp) => (sp.anchor ? `“${sp.anchorName || 'element'}”` : 'the window');
@@ -177,21 +170,25 @@ const CueEditor = (() => {
     body.append(row('Name', name));
 
     // Page pattern
-    const host = el('input', { type: 'text', value: cue.page.hostname, placeholder: 'any host', ariaLabel: 'Host name' });
-    const path = el('input', { type: 'text', value: cue.page.pathname, ariaLabel: 'Path pattern' });
-    const pageError = el('div', { className: 'ce-error', hidden: true, textContent: 'Not a valid pattern. Use :name for one segment, * for anything.' });
+    const host = el('input', { type: 'text', value: cue.page.hostname, placeholder: 'any site', ariaLabel: 'Host name' });
+    const path = el('input', { type: 'text', value: cue.page.pathname, placeholder: 'any page', ariaLabel: 'Path pattern' });
+    const pageHint = el('div', { className: 'ce-hint', textContent: '* matches anything, :name one path segment. *.site.com includes site.com; /path/* includes /path.' });
+    const pageError = el('div', { className: 'ce-error', hidden: true, textContent: 'Not a valid pattern.' });
     const onPage = (commit) => {
-      const page = { hostname: host.value.trim(), pathname: path.value.trim() || '/' };
+      const page = { hostname: host.value.trim(), pathname: path.value.trim() };
       const ok = validPattern(page);
       pageError.hidden = ok;
-      path.classList.toggle('invalid', !ok);
+      // Say which field is wrong: the host alone, with any page, decides it.
+      const hostOk = validPattern({ hostname: page.hostname });
+      host.classList.toggle('invalid', !hostOk);
+      path.classList.toggle('invalid', hostOk && !ok);
       if (ok && commit) change((c) => { c.page = page; });
     };
     for (const input of [host, path]) {
       input.addEventListener('input', () => onPage(false));
       input.addEventListener('change', () => onPage(true));
     }
-    body.append(row('Page', el('div', { className: 'ce-stack' }, host, path, pageError)));
+    body.append(row('Page', el('div', { className: 'ce-stack' }, host, path, pageHint, pageError)));
 
     // Triggers: a click on any of them starts the cue. Each can be re-picked
     // on the page or have how it's found edited; more can be added.

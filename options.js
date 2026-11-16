@@ -17,7 +17,7 @@ async function render() {
   // Grouped by site.
   const groups = new Map();
   for (const cue of cues) {
-    const host = cue.page.hostname || 'Any site';
+    const host = !cue.page.hostname || cue.page.hostname.trim() === '*' ? 'Any site' : cue.page.hostname.trim();
     if (!groups.has(host)) groups.set(host, []);
     groups.get(host).push(cue);
   }
