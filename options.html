@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spotlight cues</title>
+  <title>Spotlight settings</title>
   <link rel="stylesheet" href="cue-editor.css">
   <style>
     :root {
@@ -60,6 +60,22 @@
     .ce-row { grid-template-columns: 90px minmax(0, 1fr); font-size: 13px; }
     .ce-area { max-width: 460px; }
 
+    /* Shortcuts */
+    section + section { margin-top: 40px; }
+    .keys { display: grid; gap: 2px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+    .key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 0; }
+    .key-row + .key-row { border-top: 1px solid var(--line); }
+    .key-row > span { font-size: 13px; }
+    .key-row .rec {
+      min-width: 120px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center;
+    }
+    .key-row .rec.empty { color: var(--muted); font-family: inherit; }
+    .key-row .rec.listening { color: #fff; background: var(--accent); }
+    .key-row .reset { background: none; color: var(--muted); padding: 6px 4px; }
+    .key-row .reset:hover { color: var(--fg); }
+    .key-row .reset[hidden] { visibility: hidden; display: block; }
+    a { color: var(--accent); }
+
     @media (max-width: 560px) {
       .ce-row { grid-template-columns: 1fr; gap: 4px; }
     }
@@ -67,6 +83,18 @@
 </head>
 <body>
   <main>
+    <section id="shortcuts">
+      <header>
+        <div>
+          <h1>Shortcuts</h1>
+          <p>Spotlight and cues use Chrome’s own shortcuts, which work anywhere in Chrome; change them at <a href="#" id="browserShortcuts">chrome://extensions/shortcuts</a>. For drawing, click its shortcut and press the keys you want: Ctrl, Alt/Option or ⌘ plus a key (function keys work alone). Backspace clears it, Esc cancels.</p>
+        </div>
+      </header>
+      <div class="keys" id="keys"></div>
+      <div id="keysMessage" class="hint" role="status"></div>
+    </section>
+
+    <section>
     <header>
       <div>
         <h1>Cues</h1>
@@ -79,7 +107,9 @@
     </header>
     <div id="message" class="hint" role="status"></div>
     <div id="list"></div>
+    </section>
   </main>
+  <script src="hotkeys.js"></script>
   <script src="cue-model.js"></script>
   <script src="cue-editor.js"></script>
   <script src="options.js"></script>

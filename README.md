@@ -13,7 +13,8 @@ A Manifest V3 Chrome extension that spotlights part of a web page while you pres
 | `popup.html` / `popup.js` | Two tabs: **Spotlight** (on/off switch, shape, size, effect, strength, ink, zoom) and **Cues** (arm, record, test and edit cues) |
 | `cue-model.js` | The cue format (triggers and ends) and conversion of cues saved by earlier versions; shared by the content scripts, popup and manager |
 | `cue-editor.js` / `cue-editor.css` | The cue editor, shared by the popup's Cues tab and the cue manager |
-| `options.html` / `options.js` | The cue manager: every cue on one page, plus import and export |
+| `options.html` / `options.js` | The settings page: keyboard shortcuts, and the cue manager (every cue on one page, plus import and export) |
+| `hotkeys.js` | The draw shortcut set on the settings page: its format, default, matching and display, shared by the content script, popup and settings page |
 | `icons/` | Toolbar and extension icons |
 
 ## Load it in Chrome
@@ -34,9 +35,21 @@ After you edit the code, click the reload icon on the extension's card.
 5. The toolbar above it has **⌖**, which follows the cursor again, **🔍**, which zooms in, and **✕**, which turns the spotlight off. **⌥S** also turns it off. The toolbar normally sits above or below the spotlight. When there's no room and it has to sit over the spotlight area (for example, when a large spotlight is zoomed), it turns nearly transparent so it doesn't hide what you're showing; hover over it (or tab to it) to show it fully. It also shows fully for a moment when you place the spotlight or the zoom changes.
 6. **Zoom** (the 🔍 button): the page smoothly scales up until the spotlight fills about 80% of the window, so some of the surroundings stay in view. For a large spotlight, where that would barely zoom, it zooms at least 1.25× if that fits, or otherwise as far as it can while keeping the whole spotlight on screen (with a small margin at the window edge). Zoom never crops the spotlight and is capped at 6×. It's centred when the toolbar fits above or below it; otherwise it shifts down just enough to make room for the toolbar, and if even that isn't possible the toolbar sits just inside the spotlight's top edge. If the spotlight already nearly spans the window, zoom can't magnify it without cropping, so it asks you to make the spotlight smaller. The spotlight grows with it, so it frames the same content. The page stays clickable while zoomed, and clicks land on what you see. While zoomed, the toolbar shows a labelled **Zoom out** button, kept apart from ✕ by a divider so you don't turn the spotlight off by mistake. Any spotlight interaction zooms out automatically and then carries on. Grabbing a handle or the edge while zoomed zooms out around the point you grabbed, so it stays under your cursor and the spotlight keeps its size; the page may sit slightly shifted while you drag, then glides back (or zooms in again after a resize, if **After resize** is on). ⌖ follow and changing size or shape in the popup also zoom out first. Clicking the page, or changing the effect or strength, keeps the zoom.
 
+## Keyboard shortcuts
+
+| Action | Default | Change it |
+| --- | --- | --- |
+| Toggle spotlight | ⌥S (Alt+S) | `chrome://extensions/shortcuts` |
+| Arm or disarm cues | ⌥⇧S (Alt+Shift+S) | `chrome://extensions/shortcuts` |
+| Draw (hold) | ⌥D (Alt+D) | Spotlight's settings page |
+
+The spotlight and cues shortcuts are Chrome's own extension shortcuts, so they work anywhere in Chrome, including while the address bar or the popup has focus. Chrome only lets you change them at `chrome://extensions/shortcuts`. The draw shortcut is held down on the page, which Chrome's shortcuts can't do, so Spotlight handles it itself. It only works while the page has keyboard focus: after closing the popup, click the page first.
+
+Both are listed under **Shortcuts** on the settings page (**Shortcuts** in the popup's footer, or the extension's **Options**). To change the draw shortcut, click it and press the new keys: Ctrl, Alt/Option or ⌘ plus a key, or a function key on its own. Backspace leaves it without a shortcut, Esc cancels, and **Reset** goes back to ⌥D. Keys already used by one of Chrome's shortcuts for Spotlight are refused, since Chrome would take them first.
+
 ## Disappearing ink
 
-Hold **⌥D** (Option+D; Alt+D on Windows) and move the mouse to draw on the page, the way Google Meet's annotations work. It works whether or not the spotlight is on. You don't need to click, so you can't click the page by accident. Let go of the keys to stop. Each part of a stroke disappears 1.5 seconds after you draw it (it stays for 1 s, then fades over 0.5 s), in the order you drew it. Ink draws over everything, including the dimmed area. Pick its colour under **Ink** in the popup.
+Hold **⌥D** (Option+D; Alt+D on Windows; or the draw shortcut you set) and move the mouse to draw on the page, the way Google Meet's annotations work. It works whether or not the spotlight is on. You don't need to click, so you can't click the page by accident. Let go of the keys to stop. Each part of a stroke disappears 1.5 seconds after you draw it (it stays for 1 s, then fades over 0.5 s), in the order you drew it. Ink draws over everything, including the dimmed area. Pick its colour under **Ink** in the popup.
 
 On Windows, Chrome uses Alt+D to jump to the address bar, which may take priority over the ink shortcut.
 

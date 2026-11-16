@@ -6,7 +6,7 @@
 // starts unarmed) and resizes the window for testing cues at other sizes.
 
 const MENU_ID = 'toggle-spotlight';
-const CONTENT_SCRIPTS = ['content.js', 'cue-model.js', 'cues.js'];
+const CONTENT_SCRIPTS = ['hotkeys.js', 'content.js', 'cue-model.js', 'cues.js'];
 const ON_COLOR = '#7553FF';  // blurple: spotlight on in this tab
 const CUE_COLOR = '#FD44B0'; // pink: cues armed
 
@@ -19,7 +19,18 @@ const getArmed = async () => !!(await chrome.storage.session.get({ cuesArmed: fa
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: MENU_ID, title: 'Spotlight', contexts: ['all'] });
+  injectIntoOpenTabs();
 });
+
+// Content scripts only load with a page, and the draw shortcut is handled by
+// them, so tabs that were open before an install or reload get them now
+// (replacing an older, orphaned copy). Pages that can't be scripted are skipped.
+async function injectIntoOpenTabs() {
+  // Every tab: without the "tabs" permission, tab URLs (and a url filter) aren't available.
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(tabs.map((tab) => chrome.scripting.executeScript({ target: { tabId: tab.id }, files: CONTENT_SCRIPTS })
+    .catch(() => {}))); // chrome:// page, discarded tab, Web Store, no file access, …
+}
 
 // Send a message to the content script. Tabs that were already open when the
 // extension was installed/reloaded have no content script yet, so inject it

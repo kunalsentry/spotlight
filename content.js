@@ -18,8 +18,9 @@
 // usable (scroll, click, type). The toolbar also re-enables following, zooms
 // the page so the spotlit area fills the screen, and closes the spotlight.
 //
-// Disappearing ink: hold Option/Alt+D and move the mouse to draw, whether or
-// not the spotlight is on; strokes disappear 1.5 s after they're drawn (like
+// Disappearing ink: hold the draw shortcut (⌥D / Alt+D unless changed on the
+// settings page; see hotkeys.js) and move the mouse to draw, whether or not
+// the spotlight is on; strokes disappear 1.5 s after they're drawn (like
 // Google Meet's). They're drawn on a canvas above everything else.
 //
 // Zoom is a CSS transform on <body> (the overlay lives on <html>, so it isn't
@@ -82,6 +83,7 @@
   const INK_FADE = 500;        // …then fades out: 1.5 s in all
 
   let settings = { ...DEFAULTS };
+  let hotkeys = Hotkeys.resolve();
   const mouse = { x: innerWidth / 2, y: innerHeight / 2 };
   const spot = {
     active: false,
@@ -996,7 +998,7 @@
   let inkCanvas = null;
   let inkCtx = null;
   let inkStrokes = []; // each: array of { x, y, t } in screen coordinates
-  let inkStroke = null; // the stroke being drawn while ⌥D is held
+  let inkStroke = null; // the stroke being drawn while the draw shortcut is held
   let inkRaf = 0;
 
   // The canvas only has a backing store while there's ink to show: a
@@ -1093,18 +1095,19 @@
     else inkCanvas.width = inkCanvas.height = 0; // free the backing store
   }
 
-  // ⌥D / Alt+D held: e.code, since Option changes e.key on macOS ("∂").
-  const isInkKey = (e) => e.code === 'KeyD' && e.altKey && !e.ctrlKey && !e.metaKey;
-
   function onKeyDown(e) {
-    if (!isInkKey(e)) return;
+    if (!Hotkeys.matches(hotkeys.draw, e)) return;
     e.preventDefault(); // don't type "∂" or trigger the page's own shortcut
     e.stopImmediatePropagation();
     if (!e.repeat) startInk();
   }
 
+  // Drawing stops when the key, or one of the modifiers it needs, is let go.
+  const MODIFIER_FLAG = { Alt: 'alt', Shift: 'shift', Control: 'ctrl', Meta: 'meta' };
+
   function onKeyUp(e) {
-    if (inkStroke && (e.code === 'KeyD' || e.key === 'Alt')) endInk();
+    const hk = hotkeys.draw;
+    if (inkStroke && (!hk || e.code === hk.code || hk[MODIFIER_FLAG[e.key]])) endInk();
   }
 
   // ------------------------------------------------------------ page events
@@ -1238,6 +1241,10 @@
 
   function onStorageChanged(changes, area) {
     if (area !== 'local') return;
+    if (changes.hotkeys) {
+      hotkeys = Hotkeys.resolve(changes.hotkeys.newValue);
+      endInk();
+    }
     for (const [key, { newValue }] of Object.entries(changes)) {
       if (key in DEFAULTS) settings[key] = newValue ?? DEFAULTS[key];
     }
@@ -1329,4 +1336,5 @@
     applyEffect();
     applyOutline();
   }).catch(() => {});
+  Hotkeys.load().then((stored) => { hotkeys = stored; }).catch(() => {});
 })();

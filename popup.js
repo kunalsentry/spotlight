@@ -131,9 +131,10 @@ async function init() {
   const commands = await chrome.commands.getAll();
   const toggle = commands.find((c) => c.name === 'toggle-spotlight');
   $('toggleKey').textContent = toggle?.shortcut || 'No shortcut';
+  $('drawKey').textContent = Hotkeys.format((await Hotkeys.load()).draw) || 'no shortcut';
   $('editShortcuts').addEventListener('click', (e) => {
     e.preventDefault();
-    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+    chrome.tabs.create({ url: `${chrome.runtime.getURL('options.html')}#shortcuts` });
   });
 
   renderState(await sendToTab({ action: 'getState' }));
