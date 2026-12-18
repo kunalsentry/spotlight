@@ -21,6 +21,7 @@ A Manifest V3 Chrome extension that spotlights part of a web page while you pres
 | `cue-editor.js` / `cue-editor.css` | The cue editor, shared by the popup's Cues tab and the cue manager |
 | `options.html` / `options.js` | The cue manager: every cue on one page, plus import and export |
 | `icons/` | Toolbar and extension icons |
+| `docs/adr/` | Decision records, each linked to the issue it addresses and the PRs that built it. See [docs/adr/README.md](docs/adr/README.md); `.github/` holds the check that keeps the links up to date |
 
 ## Load it in Chrome
 

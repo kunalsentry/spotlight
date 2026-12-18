@@ -3,7 +3,8 @@
 - **Status:** Accepted (implemented in `content.js`, `onKeyDown` / `onKeyUp`)
 - **Date:** 2026-12-18
 - **Last updated:** 2026-12-18
-- **Issue:** [kunalsentry/spotlight#2](https://github.com/kunalsentry/spotlight/issues/2)
+- **Issue:** [#2](https://github.com/kunalsentry/spotlight/issues/2)
+- **PRs:** [#4](https://github.com/kunalsentry/spotlight/pull/4), [#5](https://github.com/kunalsentry/spotlight/pull/5)
 
 ## Context
 
@@ -70,3 +71,4 @@ Things that already use Esc:
 
 - 2026-12-18: Created (issue #2). One-press off, the Esc is kept from the page, no setting, not while
   recording a cue.
+- 2026-12-18: Linked to its PRs (#4, #5), per ADR 0003. No change to the decision.
