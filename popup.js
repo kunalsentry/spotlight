@@ -15,6 +15,7 @@ const DEFAULTS = {
   outlineShow: 'hover',
   zoomDuration: 280,
   zoomEasing: 'out',
+  techCards: true,
 };
 
 const $ = (id) => document.getElementById(id);

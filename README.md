@@ -11,11 +11,12 @@ A Manifest V3 Chrome extension that spotlights part of a web page while you pres
 
 | File | Purpose |
 |---|---|
-| `manifest.json` | MV3 manifest: permissions, the toggle shortcut, the content script, and the popup |
+| `manifest.json` | MV3 manifest: permissions, the toggle shortcut, the content scripts, and the popup |
 | `background.js` | Service worker. Sends the shortcut, right-click menu and popup actions to the active tab, injects the content script into tabs that were already open, and keeps the **ON** badge and the menu item's label up to date |
 | `content.js` | The spotlight: overlay, effects, cursor following, placing, dragging, and the on-page toolbar |
 | `cues.js` | Cues: recording, finding elements again, matching pages, and placing the spotlight when a cue's trigger is clicked |
 | `popup.html` / `popup.js` | Two tabs: **Spotlight** (on/off switch, shape, size, effect, strength, ink, zoom) and **Cues** (arm, record, test and edit cues) |
+| `sentry-cards.js` | Content script that runs only on sentry.io: hover cards for platform icons (framework, version, SDK version). See [the ADR](docs/adr/0001-sentry-technology-hover-cards.md) |
 | `cue-model.js` | The cue format (triggers and ends) and conversion of cues saved by earlier versions; shared by the content scripts, popup and manager |
 | `cue-editor.js` / `cue-editor.css` | The cue editor, shared by the popup's Cues tab and the cue manager |
 | `options.html` / `options.js` | The cue manager: every cue on one page, plus import and export |
@@ -78,6 +79,16 @@ Everything about cues is on the popup's **Cues** tab (the popup reopens on the t
 - **Clicks that load a new page** finish on the new page (same site, within 10 seconds).
 
 Cue limitations: only clicks trigger (or end) cues; synthetic clicks made by page scripts are ignored; elements inside iframes or other sites' shadow DOM can't be triggers or anchors; and a layout that changes completely at some window size can leave a cue without its element.
+
+## Technology hover cards (sentry.io)
+
+On sentry.io, hover a platform icon (project lists and pickers, issue stream, issue details, Explore traces, trace details) and a small dark card shows the project, the framework or language, its version, and the Sentry SDK version, with `(latest x.y.z)` when a newer SDK exists. It replaces Sentry's own project-slug tooltip on that icon. It's meant for answering "what is this project running?" in a demo without leaving the page.
+
+- **On an issue's details page**, the versions come from the event you're looking at: the framework version (from the event's framework context, then its installed packages) or "version unknown" plus the runtime version, then the SDK.
+- **Elsewhere**, it shows the newest SDK version seen in the last 24 hours (plus "and N others"), and no framework version.
+- **Fast and quiet:** two API calls when a Sentry org page loads (once the page is idle), and only a per-event lookup on hover. Results are cached, so repeat hovers are instant. If anything fails, you get the name-only card.
+- **Turn it off** with **Technology hover cards** at the bottom of the popup's Spotlight tab; open Sentry tabs react at once.
+- Sentry.io only (not self-hosted). It uses your signed-in session, with nothing to configure. All Sentry-specific selectors, endpoints and maps are in one marked block at the top of `sentry-cards.js`; the ADR says how to fix them when Sentry changes.
 
 ## Popup options
 
