@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Spotlight",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Spotlight part of the page while screen sharing a browser tab (e.g. Google Meet).",
   "permissions": [
     "storage",
@@ -37,6 +37,16 @@
         "content.js",
         "cue-model.js",
         "cues.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://sentry.io/*",
+        "https://*.sentry.io/*"
+      ],
+      "js": [
+        "sentry-cards.js"
       ],
       "run_at": "document_idle"
     }

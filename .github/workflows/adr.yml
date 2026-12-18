@@ -1,0 +1,28 @@
+# Checks that ADRs, issues and PRs stay linked (docs/adr/README.md, ADR 0003).
+# Read-only: no secrets, no writes, and the PR's text is only read by the
+# script (passed through env, never into a shell command).
+name: ADR links
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the PR's merge commit and its base
+          persist-credentials: false
+      - name: Check ADR links
+        run: node .github/scripts/adr.mjs
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}

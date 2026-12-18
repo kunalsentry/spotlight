@@ -298,7 +298,7 @@
           <button class="follow" title="Follow the cursor again">${ICONS.follow}</button>
           <button class="zoom" title="Zoom in to the spotlight">${ICONS.zoomIn}</button>
           <span class="sep" aria-hidden="true"></span>
-          <button class="close" title="Turn off spotlight">${ICONS.close}</button>
+          <button class="close" title="Turn off spotlight (Esc)">${ICONS.close}</button>
         </div>
         <div class="hud"></div>
       </div>`;
@@ -1096,7 +1096,22 @@
   // ⌥D / Alt+D held: e.code, since Option changes e.key on macOS ("∂").
   const isInkKey = (e) => e.code === 'KeyD' && e.altKey && !e.ctrlKey && !e.metaKey;
 
+  // Esc turns the spotlight off, except while a cue is being recorded (there
+  // cues.js uses it to cancel). That whole keypress (its repeats and release
+  // too) is kept from the page, so it doesn't also close the page's dialog.
+  // Not during IME composition, where Esc cancels the composition.
+  const isOffKey = (e) => e.key === 'Escape' && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  let escHeld = false;
+
   function onKeyDown(e) {
+    if (isOffKey(e)) {
+      if (!e.repeat) escHeld = spot.active && !api.outsidePaused();
+      if (!escHeld) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setSpotlight(false);
+      return;
+    }
     if (!isInkKey(e)) return;
     e.preventDefault(); // don't type "∂" or trigger the page's own shortcut
     e.stopImmediatePropagation();
@@ -1104,6 +1119,12 @@
   }
 
   function onKeyUp(e) {
+    if (escHeld && e.key === 'Escape') {
+      escHeld = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (inkStroke && (e.code === 'KeyD' || e.key === 'Alt')) endInk();
   }
 
